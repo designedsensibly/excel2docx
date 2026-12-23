@@ -4,6 +4,28 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Data Merge Configuration Helper</title>
+<script>
+// Remote script URLs. Update versions and CDN addresses here.
+const SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+const NUNJUCKS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/nunjucks/3.2.4/nunjucks.min.js';
+const QRCODE_URL = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+
+const REMOTE_SCRIPT_URLS = [SHEETJS_URL, JSZIP_URL, NUNJUCKS_URL, QRCODE_URL];
+
+// Load in order so the application can use the libraries immediately afterward.
+async function loadRemoteScripts() {
+  for (const url of REMOTE_SCRIPT_URLS) {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = url;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Could not load ' + url));
+      document.head.appendChild(script);
+    });
+  }
+}
+</script>
 <style>
 :root {
   /* Default Main & Danger Hues */
@@ -129,13 +151,29 @@ button.primary { background:var(--primary); color:var(--text-inverse); border-co
 button:hover { border-color:var(--accent); }
 :focus-visible { outline:3px solid var(--focus-ring); outline-offset:2px; }
 #status { min-height:1.5em; margin:8px 0 0; }
+
+.readme-viewer { width:90vw; height:90vh; max-width:none; max-height:none; padding:0; border:1px solid var(--border); border-radius:var(--radius); background:var(--panel); color:var(--text); overflow:hidden; }
+.readme-viewer[open] { display:flex; flex-direction:column; }
+.readme-viewer::backdrop { background:rgba(0,0,0,.55); }
+.readme-viewer header, .readme-viewer footer { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; background:var(--panel-2); flex:none; }
+.readme-viewer footer { justify-content:flex-end; border-top:1px solid var(--border); }
+.readme-content { flex:1; overflow:auto; padding:16px 24px; overflow-wrap:anywhere; }
+.readme-content h1 { text-align:left; padding:0; }
+.readme-content h1,.readme-content h2,.readme-content h3 { margin:1em 0 .4em; }
+.readme-content p,.readme-content ul,.readme-content ol { margin:.5em 0; }
+.readme-content a { color:var(--primary); }
+.readme-content pre,.readme-content code { background:var(--panel-2); border-radius:4px; }
+.readme-content pre { padding:12px; overflow:auto; }
+.readme-content table { border-collapse:collapse; }
+.readme-content td,.readme-content th { border:1px solid var(--border); padding:6px 10px; text-align:left; }
+
 </style>
 </head>
 <body>
 <main>
   <header class="helper-header">
     <h1>Configuration Helper</h1>
-    <a class="readme-link" id="readmeLink" target="_blank" rel="noopener" aria-label="Open README in a new tab" title="Open README" hidden>?</a>
+    <a class="readme-link" id="readmeLink" href="#" aria-label="Show README" title="Show README" hidden>?</a>
   </header>
   <p class="intro">Set options for Data Merge. The generated hash updates as you edit. Default values are omitted.</p>
   <form id="settings" aria-label="Configuration settings">
@@ -155,29 +193,93 @@ button:hover { border-color:var(--accent); }
   </section>
 </main>
 <script>
+function installReadmeViewer(url, link) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'readme-viewer';
+  dialog.innerHTML = '<header><strong>README</strong><button type="button" class="readme-close" aria-label="Close README">×</button></header><article class="readme-content"></article><footer><button type="button" class="readme-download">Download README</button></footer>';
+  document.body.append(dialog);
+  const content = dialog.querySelector('article');
+  let markdown = '';
+  const escape = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  function inline(s) {
+    const tokens = [];
+    const hold = html => '\u0000' + (tokens.push(html)-1) + '\u0000';
+    s = s.replace(/`([^`]+)`/g, (_, code) => hold('<code>'+escape(code)+'</code>'));
+    s = s.replace(/\[([^\]]+)\]\(([^\s)]+)\)/g, (_, label, target) => {
+      try {
+        const dest = new URL(target, url);
+        if (!['http:','https:','file:'].includes(dest.protocol)) return label;
+        return hold('<a target="_blank" rel="noopener noreferrer" href="'+escape(dest.href)+'">'+escape(label)+'</a>');
+      } catch (_) { return label; }
+    });
+    s = escape(s).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*]+)\*/g,'<em>$1</em>');
+    return s.replace(/\u0000(\d+)\u0000/g, (_, i) => tokens[Number(i)] || '');
+  }
+  function render(md) {
+    const lines = md.replace(/\r/g,'').split('\n');
+    let out = '', paragraph = [], list = '', fence = '', code = [];
+    const flush = () => { if (paragraph.length) { out += '<p>'+inline(paragraph.join(' '))+'</p>'; paragraph=[]; } };
+    const closeList = () => { if (list) { out += '</'+list+'>'; list=''; } };
+    const cells = line => line.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(x=>x.trim().replace(/\\\|/g,'|'));
+    for (let i=0;i<lines.length;i++) {
+      const line=lines[i], f=line.match(/^\s*(`{3,}|~{3,})/);
+      if (fence) {
+        if (f && f[1][0]===fence[0] && f[1].length>=fence.length) { out+='<pre><code>'+escape(code.join('\n'))+'</code></pre>'; fence=''; code=[]; }
+        else code.push(line);
+        continue;
+      }
+      if (f) { flush(); closeList(); fence=f[1]; continue; }
+      if (!line.trim()) { flush(); closeList(); continue; }
+      const h=line.match(/^\s*(#{1,6})\s+(.+)$/);
+      if (h) { flush(); closeList(); const n=h[1].length; out+='<h'+n+'>'+inline(h[2])+'</h'+n+'>'; continue; }
+      if (line.includes('|') && i+1<lines.length && /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i+1])) {
+        flush(); closeList(); out+='<table><thead><tr>'+cells(line).map(c=>'<th>'+inline(c)+'</th>').join('')+'</tr></thead><tbody>'; i++;
+        while (i+1<lines.length && lines[i+1].includes('|') && lines[i+1].trim()) { i++; out+='<tr>'+cells(lines[i]).map(c=>'<td>'+inline(c)+'</td>').join('')+'</tr>'; }
+        out+='</tbody></table>'; continue;
+      }
+      const li=line.match(/^\s*(?:([-*+])|(\d+)\.)\s+(.+)$/);
+      if (li) { flush(); const kind=li[2]?'ol':'ul'; if (list!==kind) { closeList(); list=kind; out+='<'+kind+'>'; } out+='<li>'+inline(li[3])+'</li>'; continue; }
+      closeList(); paragraph.push(line.trim());
+    }
+    flush(); closeList(); if (fence) out+='<pre><code>'+escape(code.join('\n'))+'</code></pre>';
+    return out;
+  }
+  link.addEventListener('click', async event => {
+    event.preventDefault();
+    markdown='';
+    dialog.querySelector('.readme-download').disabled=true;
+    content.textContent='Loading README…';
+    dialog.showModal();
+    try {
+      const response=await fetch(url,{cache:'no-cache'});
+      if (!response.ok || /text\/html/i.test(response.headers.get('content-type') || '')) throw new Error('README unavailable');
+      markdown=await response.text();
+      content.innerHTML=render(markdown);
+    } catch (error) { content.textContent='Could not load README: '+(error.message || error); }
+    dialog.querySelector('.readme-download').disabled=!markdown;
+  });
+  dialog.querySelector('.readme-close').onclick=()=>dialog.close();
+  dialog.querySelector('.readme-download').disabled=true;
+  dialog.querySelector('.readme-download').onclick=()=>{
+    const blob=new Blob([markdown],{type:'text/markdown;charset=utf-8'});
+    const href=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=href; a.download='README.md'; a.click(); setTimeout(()=>URL.revokeObjectURL(href),1000);
+  };
+}
+
 async function discoverReadme() {
   const params = new URLSearchParams(location.search);
-  for (const [key, value] of new URLSearchParams(location.hash.slice(1).replace(/^\?/, ''))) {
-    params.set(key.toLowerCase(), value);
-  }
-  const hide = [...params].filter(([key]) => key.toLowerCase() === 'hide').at(-1)?.[1] || '';
+  for (const [key,value] of new URLSearchParams(location.hash.slice(1).replace(/^\?/,''))) params.set(key.toLowerCase(),value);
+  const hide = [...params].filter(([key])=>key.toLowerCase()==='hide').at(-1)?.[1] || '';
   if (hide.toLowerCase().includes('r')) return;
-  const base = new URL(location.href);
-  base.search = '';
-  base.hash = '';
-  base.pathname = base.pathname.replace(/\/[^/]*\.html?$/i, '/');
-  if (!base.pathname.endsWith('/')) base.pathname += '/';
-  for (const filename of ['readme.html', 'README.md']) {
-    const url = new URL(filename, base);
-    try {
-      const response = await fetch(url.href, { cache: 'no-cache' });
-      if (!response.ok || (filename === 'README.md' && /text\/html/i.test(response.headers.get('content-type') || ''))) continue;
-      const link = document.getElementById('readmeLink');
-      link.href = url.href;
-      link.hidden = false;
-      return;
-    } catch (_) { /* Try the next optional file. */ }
-  }
+  const url=new URL('README.md',location.href);
+  try {
+    const response=await fetch(url.href,{cache:'no-cache'});
+    if (!response.ok || /text\/html/i.test(response.headers.get('content-type') || '')) return;
+    const link=document.getElementById('readmeLink');
+    installReadmeViewer(url.href,link);
+    link.hidden=false;
+  } catch (_) { /* README is optional. */ }
 }
 discoverReadme();
 // Defaults mirror main.html's URL initialization and initial controls.

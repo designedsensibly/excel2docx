@@ -4,15 +4,12 @@ Open `index.html` in a modern browser to generate one Word document per row of a
 
 The page loads SheetJS, JSZip, Nunjucks and qrcode-generator from CDNs, so an internet connection is normally required. Remote files and images must be accessible to the browser and permit cross-origin requests (CORS). For local development, you can serve this directory with `python3 -m http.server` and open `http://localhost:8000/index.html`.
 
-On load, the app looks for `readme.html` beside the HTML file or in the app
-directory, then tries `README.md` if it is unavailable. A **?** link appears
-at the top right when either file is found and opens it in a new tab. If neither
-is available, the link stays hidden. Use `hide=r` to skip the lookup.
-
-To generate the HTML version, open [convert-readme-to-html.html](./convert-readme-to-html.html),
-select `README.md`, and click **Save readme.html**. Place the downloaded file
-beside the app. The converter runs locally and supports common Markdown
-including headings, lists, tables, links and fenced code blocks.
+Both `index.html` and `config-helper.html` look for `README.md` in the same
+directory. When it is available, the **?** button opens a themed, scrollable
+viewer sized to 90% of the window width and height. Select **Download README**
+to save the Markdown file. Use `hide=r` to skip discovery. For local files,
+serve the directory over HTTP as described above because browsers may block
+fetching files directly from disk.
 
 ## Using the interface
 
@@ -60,7 +57,30 @@ Use a `for` block over the detail sheet name and reference the current item insi
 
 Here `Items` is a worksheet name, and `Description` and `Quantity` are its column headers. A dotted sheet name can represent a nested path, such as `Order.Items`. Nested loops can also iterate a list on the current item when the data structure provides one. The workbook grouping described below attaches matching detail rows to each main record.
 
-Place the block around the content to repeat. For a Word table, a practical layout is to put the opening tag in a row above the data row and the closing tag in a row below it, with the item fields in the data row. Remove unwanted spacing or borders from the tag rows and check the rendered result. Nunjucks operates on the underlying Word XML, so complex layouts should be tested with a small workbook first.
+#### Repeating Word table rows
+
+Create a normal Word table with a header row and one **prototype data row**.
+Put the opening `for` tag at the beginning of the first cell of the prototype
+row and the closing `endfor` tag at the end of the last cell of that **same
+row**. Put the item fields between the tags. For example, the cells of the
+prototype row can contain
+
+| Description | Quantity |
+| --- | --- |
+| `{% for item in Items %}{{ item.Description }}` | `{{ item.Quantity }}{% endfor %}` |
+
+The app repeats the entire Word row once per matching item, preserving its
+cell formatting. An empty list removes the prototype row. Keep the header
+outside the loop. Use one loop per prototype row and avoid merged cells that
+span rows or nested tables in the prototype row. Tags can be in the same
+paragraph as fields. Keep each tag consistently formatted in Word.
+
+Main-sheet fields can be placed directly in any ordinary table cell, such as
+`{{ Customer }}` or `{{ get(__row__, "Order Number") }}`. They appear once
+per generated document. For a repeating table, keep both loop tags in the
+prototype row as shown above. Loops around paragraphs still repeat paragraphs.
+Avoid placing loop tags in separate table rows, since that can leave blank
+rows or disrupt the table structure.
 
 To access a column with spaces in a loop, use `{{ get(item, "Item Description") }}`. For a sheet name that cannot be expressed as a variable path, use `{% for item in (get(__row__, "Line Items") or []) %}` and close it with `{% endfor %}`. The `get` helper reads a key from an object and returns an empty string when it is absent.
 
