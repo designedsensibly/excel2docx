@@ -471,8 +471,9 @@ body:not(.debug) #progressText { display: none; }
 .readme-content a { color:var(--primary); }
 .readme-content pre,.readme-content code { background:var(--panel-2); border-radius:4px; }
 .readme-content pre { padding:12px; overflow:auto; }
-.readme-content table { border-collapse:collapse; }
-.readme-content td,.readme-content th { border:1px solid var(--border); padding:6px 10px; text-align:left; }
+.readme-close { width:var(--control-h); padding:0; font-size:var(--font-title); }
+.readme-content table { width:100%; border-collapse:collapse; }
+.readme-content td,.readme-content th { width:20%; min-width:20%; border:1px solid var(--border); padding:6px 10px; text-align:left; }
 
 </style>
 </head>
@@ -1365,7 +1366,7 @@ function getPresetUrl(name) {
 function installReadmeViewer(url, link) {
   const dialog = document.createElement('dialog');
   dialog.className = 'readme-viewer';
-  dialog.innerHTML = '<header><strong>README</strong><button type="button" class="readme-close" aria-label="Close README">×</button></header><article class="readme-content"></article><footer><button type="button" class="readme-download">Download README</button></footer>';
+  dialog.innerHTML = '<header><strong>README</strong><button type="button" class="btn readme-close" aria-label="Close README">×</button></header><article class="readme-content"></article><footer><button type="button" class="btn btn-primary readme-download">Download README</button></footer>';
   document.body.append(dialog);
   const content = dialog.querySelector('article');
   let markdown = '';
