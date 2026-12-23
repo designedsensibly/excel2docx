@@ -1,8 +1,8 @@
 # Excel to DOCX Data Merge
 
-Open `main.html` in a modern browser to generate one Word document per row of a spreadsheet. A DOCX template supplies the layout and fields. Additional worksheets can supply repeating lists for each record. The app can also replace pictures with images from URLs or generate QR codes.
+Open `index.html` in a modern browser to generate one Word document per row of a spreadsheet. A DOCX template supplies the layout and fields. Additional worksheets can supply repeating lists for each record. The app can also replace pictures with images from URLs or generate QR codes.
 
-The page loads SheetJS, JSZip, Nunjucks and qrcode-generator from CDNs, so an internet connection is normally required. Remote files and images must be accessible to the browser and permit cross-origin requests (CORS). For local development, you can serve this directory with `python3 -m http.server` and open `http://localhost:8000/main.html`.
+The page loads SheetJS, JSZip, Nunjucks and qrcode-generator from CDNs, so an internet connection is normally required. Remote files and images must be accessible to the browser and permit cross-origin requests (CORS). For local development, you can serve this directory with `python3 -m http.server` and open `http://localhost:8000/index.html`.
 
 On load, the app looks for `readme.html` beside the HTML file or in the app
 directory, then tries `README.md` if it is unavailable. A **?** link appears
@@ -134,9 +134,9 @@ Each additional sheet name becomes a list on the main record. Match the sheet na
 ### Configuration helper
 
 Open [config-helper.html](./config-helper.html) in a browser. Its inputs start
-with the defaults from `main.html`. Change any setting to see the encoded
+with the defaults from `index.html`. Change any setting to see the encoded
 configuration hash update immediately. Settings at their defaults are omitted.
-Use **Copy text** to copy the hash for appending to `main.html`, or **Download
+Use **Copy text** to copy the hash for appending to `index.html`, or **Download
 TXT** to save it as `settings.txt`. **Reset defaults** restores the initial
 values. Each setting has a **Default** button. Sample Options and Hide Controls
 also offer **Select All** and **Deselect All**, with one **Default** button for
@@ -149,7 +149,7 @@ URL**. The helper writes it using `xlsx`; the main app also accepts `csv` as an
 alias when `xlsx` is absent.
 
 To use a downloaded file, host it alongside the app and open
-`main.html#settings.txt`. The browser must be able to fetch the file. File URLs
+`index.html#settings.txt`. The browser must be able to fetch the file. File URLs
 opened directly from disk may be restricted by the browser, so use a local web
 server if needed. The helper uses the canonical names `sat` and `sample` for
 their aliases. The danger saturation checkbox adds the `d` suffix to `sat`.
@@ -157,9 +157,9 @@ their aliases. The danger saturation checkbox adds the `d` suffix to `sat`.
 Pass settings after `?`, after `#`, or in both. Parameters are parsed as URL-encoded key/value pairs separated by `&`. Keys are case-insensitive. Hash parameters are applied after query parameters, so the hash wins for duplicate keys. A hash may also start with `#?`. Encode values containing `&`, `#`, spaces or other special characters with `encodeURIComponent` or `URLSearchParams`.
 
 ```text
-main.html?title=Order%20Merge&sheet=Main&common=OrderID&name=OrderID
-main.html#theme=dark&debug=1
-main.html?xlsx=orders.xlsx&docx=order.docx#sheet=Main&common=OrderID
+index.html?title=Order%20Merge&sheet=Main&common=OrderID&name=OrderID
+index.html#theme=dark&debug=1
+index.html?xlsx=orders.xlsx&docx=order.docx#sheet=Main&common=OrderID
 ```
 
 ### Named presets
@@ -168,7 +168,7 @@ Use `preset` in the query or hash to load a named text file from the
 `presets/` directory beside the app.
 
 ```text
-https://example.com/merger/main.html#preset=samplepreset
+https://example.com/merger/index.html#preset=samplepreset
 https://example.com/merger?preset=samplepreset
 ```
 
@@ -226,7 +226,7 @@ The `hide` flags are `j` for the Join panel, `x` for the Excel panel when `xlsx`
 
 ### Arguments file
 
-As an alternative, make the sole query or hash argument a URL ending in `.txt`, for example `main.html#settings.txt` or `main.html?https://example.com/settings.txt`. The app fetches the file and parses its contents as query/hash arguments. The file may contain a leading `?` or `#`; without one, the content is treated as hash arguments. Line breaks and tabs are removed before parsing. Separate settings with `&`, not newlines.
+As an alternative, make the sole query or hash argument a URL ending in `.txt`, for example `index.html#settings.txt` or `index.html?https://example.com/settings.txt`. The app fetches the file and parses its contents as query/hash arguments. The file may contain a leading `?` or `#`; without one, the content is treated as hash arguments. Line breaks and tabs are removed before parsing. Separate settings with `&`, not newlines.
 
 ```text
 title=Order%20Merge&xlsx=orders.xlsx&docx=order.docx&sheet=Main&common=OrderID&name=OrderID
