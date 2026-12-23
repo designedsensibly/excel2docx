@@ -643,8 +643,8 @@ body:not(.debug) #progressText { display: none; }
     <!-- ================= ACTIONS (full width) ================= -->
     <div class="panel full">
       <div class="row">
-        <button class="btn btn-primary" id="goButton" disabled>Download DOCX Files</button>
-        <button class="btn btn-danger hidden" id="cancelButton">Cancel</button>
+        <button class="btn btn-primary" id="goButton" disabled>Start</button>
+        <button class="btn btn-danger hidden" id="cancelButton">Stop</button>
       </div>
       <div class="export-status hidden" id="exportStatus" role="status">
         <span id="exportStatusText"></span>
@@ -3270,23 +3270,6 @@ function autoSelectDefaults() {
   if (!state.primarySheet || state.primarySheet === sheetNames[0]) {
     state.primarySheet = 'Main';
   }
-
-  if (state.commonColumn) return;
-
-  const mainRows = state.sheets['Main'] || [];
-  const mainCols = mainRows.length > 0 ? Object.keys(mainRows[0]) : [];
-  const otherSheets = sheetNames.filter(n => n !== 'Main');
-  if (otherSheets.length === 0) return;
-
-  const otherCols = new Set();
-  for (const name of otherSheets) {
-    const rows = state.sheets[name] || [];
-    if (rows.length > 0) for (const c of Object.keys(rows[0])) otherCols.add(c);
-  }
-  const common = mainCols.filter(c => otherCols.has(c));
-  if (common.length > 0) {
-    state.commonColumn = common.includes('id') ? 'id' : common[0];
-  }
 }
 
 function refreshSheetUI() {
@@ -3360,8 +3343,10 @@ function refreshColUI() {
     opt.textContent = col;
     colSelect.appendChild(opt);
   }
-  if (state.commonColumn && common.includes(state.commonColumn)) colSelect.value = state.commonColumn;
-  else { state.commonColumn = null; colSelect.value = ''; }
+  if (!common.includes(state.commonColumn)) {
+    state.commonColumn = state.findRepeating && common.length ? common[0] : null;
+  }
+  colSelect.value = state.commonColumn || '';
 }
 
 function refreshSortUI() {
@@ -3595,6 +3580,7 @@ $('sortSelect').addEventListener('change', (e) => {
 
 $('findRepeating').addEventListener('change', (e) => {
   state.findRepeating = e.target.checked;
+  if (state.findRepeating) refreshColUI();
   updateUI(state.running);
 });
 
@@ -3642,7 +3628,7 @@ document.addEventListener('keydown', e => {
 $('goButton').addEventListener('click', onGo);
 $('cancelButton').addEventListener('click', () => {
   state.stopFlag = true;
-  updateProgress(0, 0, 'Cancelling...');
+  updateProgress(0, 0, 'Stopping...');
 });
 
 // Help buttons remain open after a click until the user clicks elsewhere.
