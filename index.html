@@ -427,6 +427,8 @@ select { cursor: pointer; }
 .manual-dialog { position:fixed; inset:0; z-index:30; background:#0008; display:flex; align-items:center; justify-content:center; padding:20px; }
 .manual-dialog-card { width:min(460px,100%); background:var(--panel); color:var(--text); border:2px solid var(--border); border-radius:var(--radius-lg); padding:var(--s3); box-shadow:0 12px 40px #0005; }
 .manual-dialog-card input { width:100%; margin:10px 0 16px; }
+.file-drop-overlay { position:fixed; inset:0; z-index:1100; display:flex; align-items:center; justify-content:center; padding:24px; background:var(--panel); opacity:.96; pointer-events:none; }
+.file-drop-overlay span { display:flex; align-items:center; justify-content:center; width:100%; height:100%; border:3px dashed var(--accent); border-radius:var(--radius-lg); color:var(--text); font-size:clamp(20px,4vw,42px); font-weight:600; text-align:center; }
 .confirm-dialog { z-index:1100; }
 .confirm-dialog-card h2 { margin:0 0 8px; font-size:1.2rem; }
 .confirm-dialog-card p { margin:0 0 20px; line-height:1.5; }
@@ -437,6 +439,7 @@ body:not(.debug) #progressText { display: none; }
 </style>
 </head>
 <body>
+<div id="fileDropOverlay" class="file-drop-overlay hidden" aria-hidden="true"><span>Drag and Drop any Excel or DOCX File</span></div>
 <div class="manual-dialog confirm-dialog hidden" id="confirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
   <div class="manual-dialog-card confirm-dialog-card">
     <h2 id="confirmTitle"></h2>
@@ -3260,8 +3263,7 @@ $('docxClear').addEventListener('click', () => {
   $('manualEditor').classList.add('hidden');
   updateUI(state.running);
 });
-$('excelInput').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
+async function selectExcelFile(file) {
   if (!file) return;
   try {
     const sheets = await loadExcel(file);
@@ -3287,10 +3289,10 @@ $('excelInput').addEventListener('change', async (e) => {
     $('excelName').classList.remove('has-file');
     updateUI(false);
   }
-});
+}
+$('excelInput').addEventListener('change', e => selectExcelFile(e.target.files[0]));
 
-$('docxInput').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
+async function selectDocxFile(file) {
   if (!file) return;
   try {
     state.docxBytes = await file.arrayBuffer();
@@ -3312,6 +3314,99 @@ $('docxInput').addEventListener('change', async (e) => {
     $('docxName').classList.remove('has-file');
     refreshGoButton();
     refreshXlsxSampleButton();
+  }
+}
+$('docxInput').addEventListener('change', e => selectDocxFile(e.target.files[0]));
+
+// Use the same extensions and availability as the file choosers.
+function dropTargetForExtension(extension) {
+  if (state.running) return null;
+  for (const [inputId, panelId] of [['excelInput', 'excelPanel'], ['docxInput', 'docxPanel']]) {
+    const input = $(inputId);
+    if (input.disabled || $(panelId).classList.contains('hidden')) continue;
+    if (input.accept.toLowerCase().split(',').map(s => s.trim()).includes(extension)) return inputId;
+  }
+  return null;
+}
+function dropTargetForFile(file) {
+  const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0];
+  return extension ? dropTargetForExtension(extension) : null;
+}
+const dropMimeExtensions = {
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/vnd.ms-excel': '.xls',
+  'application/vnd.ms-excel.sheet.macroenabled.12': '.xlsm',
+  'text/csv': '.csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx'
+};
+function hasDraggedFiles(transfer) {
+  return !!transfer && Array.from(transfer.types || []).includes('Files');
+}
+function mayDropFiles(transfer) {
+  const items = Array.from(transfer.items || []).filter(item => item.kind === 'file');
+  if (!items.length) return !!(dropTargetForExtension('.xlsx') || dropTargetForExtension('.docx'));
+  return items.some(item => {
+    const file = item.getAsFile();
+    if (file) return !!dropTargetForFile(file);
+    const extension = dropMimeExtensions[(item.type || '').toLowerCase()];
+    // Browsers may withhold filenames and MIME types until drop.
+    if (!item.type || item.type === 'application/octet-stream' || item.type === 'application/zip') {
+      return !!(dropTargetForExtension('.xlsx') || dropTargetForExtension('.docx'));
+    }
+    return !!extension && !!dropTargetForExtension(extension);
+  });
+}
+let fileDragDepth = 0;
+function hideDropOverlay() {
+  fileDragDepth = 0;
+  $('fileDropOverlay').classList.add('hidden');
+}
+window.addEventListener('dragenter', e => {
+  if (!hasDraggedFiles(e.dataTransfer)) return;
+  e.preventDefault();
+  fileDragDepth++;
+  $('fileDropOverlay').classList.toggle('hidden', !mayDropFiles(e.dataTransfer));
+});
+window.addEventListener('dragover', e => {
+  if (!hasDraggedFiles(e.dataTransfer)) return;
+  e.preventDefault(); // Prevent browser navigation even for unsupported files.
+  const allowed = mayDropFiles(e.dataTransfer);
+  e.dataTransfer.dropEffect = allowed ? 'copy' : 'none';
+  $('fileDropOverlay').classList.toggle('hidden', !allowed);
+});
+window.addEventListener('dragleave', e => {
+  if (!hasDraggedFiles(e.dataTransfer)) return;
+  fileDragDepth = Math.max(0, fileDragDepth - 1);
+  if (!fileDragDepth) hideDropOverlay();
+});
+window.addEventListener('dragend', hideDropOverlay);
+window.addEventListener('blur', hideDropOverlay);
+window.addEventListener('drop', e => {
+  hideDropOverlay();
+  if (!hasDraggedFiles(e.dataTransfer)) return;
+  e.preventDefault();
+  const files = Array.from(e.dataTransfer.files);
+  const excel = files.find(file => dropTargetForFile(file) === 'excelInput');
+  const docx = files.find(file => dropTargetForFile(file) === 'docxInput');
+  if (docx) {
+    $('docxInput').value = '';
+    selectDocxFile(docx);
+  }
+  if (!excel) return;
+  const acceptExcel = () => {
+    if (dropTargetForFile(excel) !== 'excelInput') return;
+    $('excelInput').value = '';
+    selectExcelFile(excel);
+  };
+  if (manualHasData() || Object.keys(state.manualFixed).length) {
+    showConfirmation({
+      title: 'Select an Excel file?',
+      message: 'Selecting an Excel file will clear manually entered data and fixed column defaults.',
+      acceptLabel: 'Use File',
+      onAccept: acceptExcel
+    });
+  } else {
+    acceptExcel();
   }
 });
 
